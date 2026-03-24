@@ -1,0 +1,1443 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8"/>
+  <meta name="viewport" content="width=device-width, initial-scale=1.0"/>
+  <title>CloudLens — Cost Optimization Dashboard</title>
+  <link rel="preconnect" href="https://fonts.googleapis.com">
+  <link href="https://fonts.googleapis.com/css2?family=IBM+Plex+Mono:ital,wght@0,300;0,400;0,500;1,300&family=IBM+Plex+Sans:wght@300;400;500;600&display=swap" rel="stylesheet">
+  <script src="https://cdnjs.cloudflare.com/ajax/libs/Chart.js/4.4.1/chart.umd.min.js"></script>
+  <style>
+    :root {
+      --bg:       #0d0f0e;
+      --bg2:      #131614;
+      --bg3:      #1a1d1b;
+      --bg4:      #212420;
+      --border:   #2a2e2b;
+      --border2:  #353a36;
+      --text:     #e8ede9;
+      --muted:    #6b7268;
+      --muted2:   #8a9087;
+      --green:    #4caf6e;
+      --green2:   #2d7a48;
+      --green-bg: rgba(76,175,110,0.08);
+      --yellow:   #e8c547;
+      --yellow-bg:rgba(232,197,71,0.08);
+      --red:      #e05252;
+      --red-bg:   rgba(224,82,82,0.08);
+      --blue:     #5b9cf6;
+      --blue-bg:  rgba(91,156,246,0.08);
+      --orange:   #e8924a;
+      --orange-bg:rgba(232,146,74,0.08);
+      --font-mono: 'IBM Plex Mono', monospace;
+      --font-sans: 'IBM Plex Sans', sans-serif;
+    }
+
+    *, *::before, *::after { box-sizing: border-box; margin: 0; padding: 0; }
+    html { scroll-behavior: smooth; }
+
+    body {
+      background: var(--bg);
+      color: var(--text);
+      font-family: var(--font-sans);
+      font-weight: 300;
+      min-height: 100vh;
+      display: flex;
+    }
+
+    /* ── SCROLLBAR ── */
+    ::-webkit-scrollbar { width: 4px; height: 4px; }
+    ::-webkit-scrollbar-track { background: var(--bg); }
+    ::-webkit-scrollbar-thumb { background: var(--border2); }
+
+    /* ── SIDEBAR ── */
+    .sidebar {
+      width: 220px;
+      flex-shrink: 0;
+      background: var(--bg2);
+      border-right: 1px solid var(--border);
+      display: flex;
+      flex-direction: column;
+      position: fixed;
+      top: 0; left: 0; bottom: 0;
+      z-index: 100;
+      overflow-y: auto;
+    }
+    .sidebar-logo {
+      padding: 1.4rem 1.5rem;
+      border-bottom: 1px solid var(--border);
+      display: flex; align-items: center; gap: 0.6rem;
+    }
+    .logo-mark {
+      width: 28px; height: 28px;
+      background: var(--green);
+      clip-path: polygon(50% 0%, 100% 38%, 82% 100%, 18% 100%, 0% 38%);
+      flex-shrink: 0;
+    }
+    .logo-text {
+      font-family: var(--font-mono);
+      font-size: 1rem; font-weight: 500;
+      letter-spacing: 0.05em;
+      color: var(--text);
+    }
+    .logo-text span { color: var(--green); }
+    .sidebar-section {
+      padding: 1.2rem 0.8rem 0.4rem;
+    }
+    .sidebar-section-label {
+      font-family: var(--font-mono);
+      font-size: 0.6rem;
+      letter-spacing: 0.2em;
+      text-transform: uppercase;
+      color: var(--muted);
+      padding: 0 0.7rem;
+      margin-bottom: 0.4rem;
+    }
+    .nav-item {
+      display: flex; align-items: center; gap: 0.7rem;
+      padding: 0.55rem 0.7rem;
+      border-radius: 4px;
+      cursor: pointer;
+      font-size: 0.82rem;
+      color: var(--muted2);
+      transition: all 0.15s;
+      margin-bottom: 2px;
+      border: 1px solid transparent;
+    }
+    .nav-item:hover { background: var(--bg3); color: var(--text); }
+    .nav-item.active {
+      background: var(--green-bg);
+      color: var(--green);
+      border-color: rgba(76,175,110,0.2);
+    }
+    .nav-icon { font-size: 0.9rem; width: 16px; text-align: center; }
+    .nav-badge {
+      margin-left: auto;
+      background: var(--red);
+      color: #fff;
+      font-family: var(--font-mono);
+      font-size: 0.6rem;
+      padding: 1px 5px;
+      border-radius: 2px;
+    }
+    .sidebar-footer {
+      margin-top: auto;
+      padding: 1rem 1.5rem;
+      border-top: 1px solid var(--border);
+    }
+    .aws-badge {
+      display: flex; align-items: center; gap: 0.5rem;
+      font-family: var(--font-mono);
+      font-size: 0.68rem; color: var(--muted);
+    }
+    .status-dot {
+      width: 6px; height: 6px; border-radius: 50%;
+      background: var(--green);
+      animation: pulse 2s infinite;
+    }
+
+    /* ── MAIN LAYOUT ── */
+    .main {
+      margin-left: 220px;
+      flex: 1;
+      display: flex;
+      flex-direction: column;
+      min-height: 100vh;
+      overflow-x: hidden;
+    }
+
+    /* ── TOPBAR ── */
+    .topbar {
+      background: var(--bg2);
+      border-bottom: 1px solid var(--border);
+      padding: 0 2rem;
+      height: 56px;
+      display: flex; align-items: center;
+      justify-content: space-between;
+      position: sticky; top: 0; z-index: 50;
+    }
+    .topbar-left {
+      display: flex; align-items: center; gap: 1.5rem;
+    }
+    .page-title {
+      font-family: var(--font-mono);
+      font-size: 0.85rem; font-weight: 500;
+      color: var(--text);
+    }
+    .breadcrumb {
+      font-family: var(--font-mono);
+      font-size: 0.72rem; color: var(--muted);
+    }
+    .topbar-right {
+      display: flex; align-items: center; gap: 1rem;
+    }
+    .period-select {
+      background: var(--bg3);
+      border: 1px solid var(--border);
+      color: var(--text);
+      font-family: var(--font-mono);
+      font-size: 0.75rem;
+      padding: 0.4rem 0.8rem;
+      cursor: pointer; outline: none;
+      transition: border-color 0.2s;
+    }
+    .period-select:focus { border-color: var(--green); }
+    .refresh-btn {
+      background: var(--bg3);
+      border: 1px solid var(--border);
+      color: var(--muted2);
+      padding: 0.4rem 0.8rem;
+      font-family: var(--font-mono);
+      font-size: 0.75rem;
+      cursor: pointer;
+      transition: all 0.2s;
+      display: flex; align-items: center; gap: 0.4rem;
+    }
+    .refresh-btn:hover { border-color: var(--green); color: var(--green); }
+    .last-updated {
+      font-family: var(--font-mono);
+      font-size: 0.68rem; color: var(--muted);
+    }
+
+    /* ── CONTENT ── */
+    .content {
+      padding: 1.8rem 2rem;
+      flex: 1;
+    }
+
+    /* ── ALERT BANNER ── */
+    .alert-banner {
+      background: var(--red-bg);
+      border: 1px solid rgba(224,82,82,0.3);
+      border-left: 3px solid var(--red);
+      padding: 0.7rem 1rem;
+      display: flex; align-items: center;
+      gap: 0.8rem;
+      margin-bottom: 1.5rem;
+      font-size: 0.8rem;
+      animation: fadeIn 0.4s ease;
+    }
+    .alert-banner.warning {
+      background: var(--yellow-bg);
+      border-color: rgba(232,197,71,0.3);
+      border-left-color: var(--yellow);
+    }
+    .alert-banner.info {
+      background: var(--blue-bg);
+      border-color: rgba(91,156,246,0.3);
+      border-left-color: var(--blue);
+    }
+    .alert-close {
+      margin-left: auto; cursor: pointer;
+      color: var(--muted); font-size: 0.9rem; background: none; border: none;
+      color: var(--muted2); padding: 0 0.2rem;
+    }
+    .alert-close:hover { color: var(--text); }
+
+    /* ── KPI CARDS ── */
+    .kpi-grid {
+      display: grid;
+      grid-template-columns: repeat(5, 1fr);
+      gap: 1px;
+      background: var(--border);
+      border: 1px solid var(--border);
+      margin-bottom: 1.5rem;
+    }
+    .kpi-card {
+      background: var(--bg2);
+      padding: 1.2rem 1.4rem;
+      position: relative;
+      overflow: hidden;
+      transition: background 0.2s;
+    }
+    .kpi-card:hover { background: var(--bg3); }
+    .kpi-card::before {
+      content: '';
+      position: absolute; top: 0; left: 0; right: 0;
+      height: 2px;
+    }
+    .kpi-card.green::before  { background: var(--green); }
+    .kpi-card.yellow::before { background: var(--yellow); }
+    .kpi-card.red::before    { background: var(--red); }
+    .kpi-card.blue::before   { background: var(--blue); }
+    .kpi-card.orange::before { background: var(--orange); }
+    .kpi-label {
+      font-family: var(--font-mono);
+      font-size: 0.62rem;
+      letter-spacing: 0.18em;
+      text-transform: uppercase;
+      color: var(--muted);
+      margin-bottom: 0.6rem;
+    }
+    .kpi-value {
+      font-family: var(--font-mono);
+      font-size: 1.6rem;
+      font-weight: 500;
+      line-height: 1;
+      margin-bottom: 0.5rem;
+    }
+    .kpi-card.green  .kpi-value { color: var(--green); }
+    .kpi-card.yellow .kpi-value { color: var(--yellow); }
+    .kpi-card.red    .kpi-value { color: var(--red); }
+    .kpi-card.blue   .kpi-value { color: var(--blue); }
+    .kpi-card.orange .kpi-value { color: var(--orange); }
+    .kpi-delta {
+      font-family: var(--font-mono);
+      font-size: 0.72rem;
+      display: flex; align-items: center; gap: 0.3rem;
+    }
+    .kpi-delta.up   { color: var(--red); }
+    .kpi-delta.down { color: var(--green); }
+    .kpi-delta.neutral { color: var(--muted); }
+    .kpi-sub {
+      font-size: 0.7rem; color: var(--muted);
+      margin-top: 0.2rem;
+    }
+
+    /* ── GRID LAYOUTS ── */
+    .grid-2 { display: grid; grid-template-columns: 1fr 1fr; gap: 1rem; margin-bottom: 1rem; }
+    .grid-3 { display: grid; grid-template-columns: 1fr 1fr 1fr; gap: 1rem; margin-bottom: 1rem; }
+    .grid-3-1 { display: grid; grid-template-columns: 2fr 1fr; gap: 1rem; margin-bottom: 1rem; }
+    .grid-1-2 { display: grid; grid-template-columns: 1fr 2fr; gap: 1rem; margin-bottom: 1rem; }
+
+    /* ── PANEL ── */
+    .panel {
+      background: var(--bg2);
+      border: 1px solid var(--border);
+      display: flex; flex-direction: column;
+    }
+    .panel-header {
+      padding: 0.9rem 1.2rem;
+      border-bottom: 1px solid var(--border);
+      display: flex; align-items: center;
+      justify-content: space-between;
+      flex-shrink: 0;
+    }
+    .panel-title {
+      font-family: var(--font-mono);
+      font-size: 0.75rem;
+      font-weight: 500;
+      letter-spacing: 0.06em;
+      text-transform: uppercase;
+      color: var(--text);
+      display: flex; align-items: center; gap: 0.6rem;
+    }
+    .panel-title-dot {
+      width: 6px; height: 6px; border-radius: 50%;
+    }
+    .panel-actions {
+      display: flex; gap: 0.5rem; align-items: center;
+    }
+    .panel-btn {
+      background: none;
+      border: 1px solid var(--border);
+      color: var(--muted2);
+      font-family: var(--font-mono);
+      font-size: 0.68rem;
+      padding: 0.25rem 0.6rem;
+      cursor: pointer;
+      transition: all 0.15s;
+    }
+    .panel-btn:hover { border-color: var(--green); color: var(--green); }
+    .panel-btn.active { background: var(--green-bg); border-color: rgba(76,175,110,0.3); color: var(--green); }
+    .panel-body { padding: 1.2rem; flex: 1; }
+
+    /* ── CHART WRAPPER ── */
+    .chart-wrap { position: relative; }
+    .chart-wrap canvas { max-width: 100%; }
+
+    /* ── SERVICE TABLE ── */
+    .service-table { width: 100%; border-collapse: collapse; }
+    .service-table th {
+      font-family: var(--font-mono);
+      font-size: 0.62rem;
+      letter-spacing: 0.15em;
+      text-transform: uppercase;
+      color: var(--muted);
+      text-align: left;
+      padding: 0.5rem 0.8rem;
+      border-bottom: 1px solid var(--border);
+      white-space: nowrap;
+    }
+    .service-table td {
+      padding: 0.65rem 0.8rem;
+      font-size: 0.8rem;
+      border-bottom: 1px solid var(--border);
+      vertical-align: middle;
+    }
+    .service-table tr:last-child td { border-bottom: none; }
+    .service-table tr:hover td { background: var(--bg3); }
+    .service-icon {
+      width: 28px; height: 28px;
+      border-radius: 4px;
+      display: flex; align-items: center;
+      justify-content: center;
+      font-size: 0.85rem;
+    }
+    .svc-name { font-weight: 400; }
+    .svc-region {
+      font-family: var(--font-mono);
+      font-size: 0.68rem; color: var(--muted);
+    }
+    .cost-mono {
+      font-family: var(--font-mono);
+      font-size: 0.82rem;
+    }
+    .bar-cell { width: 100px; }
+    .bar-bg {
+      height: 4px; background: var(--bg4);
+      border-radius: 2px; overflow: hidden;
+    }
+    .bar-fill {
+      height: 100%; border-radius: 2px;
+      transition: width 0.6s ease;
+    }
+    .trend-chip {
+      font-family: var(--font-mono);
+      font-size: 0.65rem;
+      padding: 2px 6px;
+      border-radius: 2px;
+      display: inline-flex; align-items: center; gap: 2px;
+    }
+    .trend-chip.up   { background: var(--red-bg);    color: var(--red); }
+    .trend-chip.down { background: var(--green-bg);  color: var(--green); }
+    .trend-chip.flat { background: var(--bg4);        color: var(--muted2); }
+
+    /* ── BUDGET METERS ── */
+    .budget-list { display: flex; flex-direction: column; gap: 1rem; }
+    .budget-item {}
+    .budget-item-header {
+      display: flex; justify-content: space-between; align-items: baseline;
+      margin-bottom: 0.4rem;
+    }
+    .budget-name {
+      font-size: 0.8rem; font-weight: 400;
+    }
+    .budget-amounts {
+      font-family: var(--font-mono);
+      font-size: 0.72rem;
+      color: var(--muted2);
+    }
+    .budget-amounts strong { color: var(--text); }
+    .budget-track {
+      height: 6px; background: var(--bg4);
+      border-radius: 2px; overflow: hidden;
+      position: relative;
+    }
+    .budget-fill {
+      height: 100%;
+      border-radius: 2px;
+      transition: width 0.8s ease;
+    }
+    .budget-threshold {
+      position: absolute; top: 0; bottom: 0;
+      width: 2px; background: var(--yellow);
+      opacity: 0.6;
+    }
+    .budget-pct {
+      font-family: var(--font-mono);
+      font-size: 0.65rem;
+      margin-top: 0.25rem;
+      color: var(--muted);
+    }
+
+    /* ── OPTIMIZATION TIPS ── */
+    .tips-list { display: flex; flex-direction: column; gap: 0.6rem; }
+    .tip-card {
+      background: var(--bg3);
+      border: 1px solid var(--border);
+      border-left: 3px solid transparent;
+      padding: 0.8rem 1rem;
+      transition: all 0.2s;
+      cursor: pointer;
+    }
+    .tip-card:hover { border-color: var(--border2); background: var(--bg4); }
+    .tip-card.high   { border-left-color: var(--green); }
+    .tip-card.medium { border-left-color: var(--yellow); }
+    .tip-card.low    { border-left-color: var(--blue); }
+    .tip-header {
+      display: flex; align-items: center;
+      justify-content: space-between;
+      margin-bottom: 0.4rem;
+    }
+    .tip-title { font-size: 0.8rem; font-weight: 400; }
+    .tip-saving {
+      font-family: var(--font-mono);
+      font-size: 0.72rem; color: var(--green);
+      background: var(--green-bg);
+      padding: 1px 6px; border-radius: 2px;
+    }
+    .tip-desc { font-size: 0.74rem; color: var(--muted2); line-height: 1.5; }
+    .tip-meta {
+      display: flex; gap: 0.8rem; margin-top: 0.5rem; align-items: center;
+    }
+    .tip-tag {
+      font-family: var(--font-mono);
+      font-size: 0.6rem;
+      letter-spacing: 0.1em;
+      text-transform: uppercase;
+      padding: 1px 5px;
+      border: 1px solid var(--border2);
+      color: var(--muted);
+      border-radius: 2px;
+    }
+    .tip-effort {
+      font-family: var(--font-mono);
+      font-size: 0.62rem; color: var(--muted);
+    }
+
+    /* ── ANOMALY FEED ── */
+    .anomaly-list { display: flex; flex-direction: column; }
+    .anomaly-item {
+      display: flex; gap: 0.8rem; align-items: flex-start;
+      padding: 0.75rem 0;
+      border-bottom: 1px solid var(--border);
+    }
+    .anomaly-item:last-child { border-bottom: none; }
+    .anomaly-icon {
+      width: 28px; height: 28px; flex-shrink: 0;
+      border-radius: 4px;
+      display: flex; align-items: center; justify-content: center;
+      font-size: 0.85rem;
+    }
+    .anomaly-icon.red    { background: var(--red-bg); }
+    .anomaly-icon.yellow { background: var(--yellow-bg); }
+    .anomaly-icon.green  { background: var(--green-bg); }
+    .anomaly-text { flex: 1; }
+    .anomaly-title { font-size: 0.78rem; margin-bottom: 0.2rem; }
+    .anomaly-detail {
+      font-family: var(--font-mono);
+      font-size: 0.68rem; color: var(--muted2);
+    }
+    .anomaly-time {
+      font-family: var(--font-mono);
+      font-size: 0.65rem; color: var(--muted);
+      white-space: nowrap; flex-shrink: 0;
+    }
+
+    /* ── FORECAST ── */
+    .forecast-grid {
+      display: grid; grid-template-columns: repeat(4, 1fr);
+      gap: 1px; background: var(--border);
+      border: 1px solid var(--border);
+    }
+    .forecast-col {
+      background: var(--bg3);
+      padding: 1rem;
+      text-align: center;
+    }
+    .forecast-month {
+      font-family: var(--font-mono);
+      font-size: 0.65rem; letter-spacing: 0.15em;
+      text-transform: uppercase; color: var(--muted);
+      margin-bottom: 0.5rem;
+    }
+    .forecast-amount {
+      font-family: var(--font-mono);
+      font-size: 1.1rem; font-weight: 500;
+      margin-bottom: 0.3rem;
+    }
+    .forecast-col.current .forecast-amount { color: var(--yellow); }
+    .forecast-col.projected .forecast-amount { color: var(--blue); }
+    .forecast-col.optimized .forecast-amount { color: var(--green); }
+    .forecast-label {
+      font-size: 0.68rem; color: var(--muted2);
+    }
+    .forecast-bar {
+      height: 3px; margin-top: 0.6rem;
+      border-radius: 1px;
+    }
+
+    /* ── REGION MAP ── */
+    .region-list { display: flex; flex-direction: column; gap: 0.5rem; }
+    .region-row {
+      display: flex; align-items: center; gap: 0.8rem;
+      padding: 0.4rem 0;
+    }
+    .region-flag { font-size: 1rem; width: 24px; text-align: center; }
+    .region-name { font-size: 0.78rem; flex: 1; }
+    .region-id {
+      font-family: var(--font-mono);
+      font-size: 0.65rem; color: var(--muted);
+    }
+    .region-cost {
+      font-family: var(--font-mono);
+      font-size: 0.78rem; color: var(--text);
+      min-width: 60px; text-align: right;
+    }
+    .region-pct {
+      font-family: var(--font-mono);
+      font-size: 0.65rem; color: var(--muted);
+      min-width: 36px; text-align: right;
+    }
+    .region-bar { width: 80px; height: 3px; background: var(--bg4); border-radius: 1px; overflow: hidden; }
+    .region-bar-fill { height: 100%; border-radius: 1px; background: var(--blue); }
+
+    /* ── SECTION DIVIDER ── */
+    .section-divider {
+      display: flex; align-items: center; gap: 1rem;
+      margin: 1.5rem 0 1rem;
+    }
+    .section-divider-title {
+      font-family: var(--font-mono);
+      font-size: 0.65rem;
+      letter-spacing: 0.25em;
+      text-transform: uppercase;
+      color: var(--muted);
+      white-space: nowrap;
+    }
+    .section-divider-line {
+      flex: 1; height: 1px; background: var(--border);
+    }
+
+    /* ── ANIMATIONS ── */
+    @keyframes fadeIn {
+      from { opacity: 0; transform: translateY(-6px); }
+      to   { opacity: 1; transform: translateY(0); }
+    }
+    @keyframes countUp {
+      from { opacity: 0; }
+      to   { opacity: 1; }
+    }
+    @keyframes pulse {
+      0%, 100% { opacity: 1; transform: scale(1); }
+      50%       { opacity: 0.5; transform: scale(0.85); }
+    }
+    @keyframes spin {
+      from { transform: rotate(0deg); }
+      to   { transform: rotate(360deg); }
+    }
+    .spin { animation: spin 1s linear infinite; display: inline-block; }
+
+    /* ── TOTAL SAVINGS CALLOUT ── */
+    .savings-callout {
+      background: var(--green-bg);
+      border: 1px solid rgba(76,175,110,0.25);
+      padding: 1rem 1.2rem;
+      margin-bottom: 1rem;
+      display: flex; align-items: center;
+      justify-content: space-between;
+      animation: fadeIn 0.5s ease;
+    }
+    .savings-callout-left { display: flex; align-items: center; gap: 0.8rem; }
+    .savings-callout-icon { font-size: 1.4rem; }
+    .savings-title { font-size: 0.78rem; color: var(--muted2); margin-bottom: 0.15rem; }
+    .savings-amount {
+      font-family: var(--font-mono);
+      font-size: 1.4rem; font-weight: 500;
+      color: var(--green);
+    }
+    .savings-apply-btn {
+      background: var(--green);
+      border: none; color: var(--bg);
+      font-family: var(--font-mono);
+      font-size: 0.72rem;
+      padding: 0.5rem 1rem;
+      cursor: pointer;
+      transition: all 0.2s;
+      letter-spacing: 0.05em;
+    }
+    .savings-apply-btn:hover { background: #5dcf80; }
+
+    @media (max-width: 1300px) {
+      .kpi-grid { grid-template-columns: repeat(3, 1fr); }
+      .grid-3 { grid-template-columns: 1fr 1fr; }
+    }
+    @media (max-width: 960px) {
+      .sidebar { display: none; }
+      .main { margin-left: 0; }
+      .grid-2, .grid-3-1, .grid-1-2 { grid-template-columns: 1fr; }
+      .kpi-grid { grid-template-columns: 1fr 1fr; }
+    }
+  </style>
+</head>
+<body>
+
+<!-- ═══════════════════ SIDEBAR ═══════════════════ -->
+<aside class="sidebar">
+  <div class="sidebar-logo">
+    <div class="logo-mark"></div>
+    <div class="logo-text">Cloud<span>Lens</span></div>
+  </div>
+
+  <div class="sidebar-section">
+    <div class="sidebar-section-label">Overview</div>
+    <div class="nav-item active" onclick="setNav(this)">
+      <span class="nav-icon">◈</span> Dashboard
+    </div>
+    <div class="nav-item" onclick="setNav(this)">
+      <span class="nav-icon">⚡</span> Cost Explorer
+    </div>
+    <div class="nav-item" onclick="setNav(this)">
+      <span class="nav-icon">◉</span> Budgets
+      <span class="nav-badge">2</span>
+    </div>
+    <div class="nav-item" onclick="setNav(this)">
+      <span class="nav-icon">▲</span> Anomalies
+      <span class="nav-badge">4</span>
+    </div>
+  </div>
+
+  <div class="sidebar-section">
+    <div class="sidebar-section-label">Analysis</div>
+    <div class="nav-item" onclick="setNav(this)">
+      <span class="nav-icon">◧</span> By Service
+    </div>
+    <div class="nav-item" onclick="setNav(this)">
+      <span class="nav-icon">◫</span> By Region
+    </div>
+    <div class="nav-item" onclick="setNav(this)">
+      <span class="nav-icon">◪</span> By Tag
+    </div>
+    <div class="nav-item" onclick="setNav(this)">
+      <span class="nav-icon">◩</span> Reserved
+    </div>
+  </div>
+
+  <div class="sidebar-section">
+    <div class="sidebar-section-label">Optimization</div>
+    <div class="nav-item" onclick="setNav(this)">
+      <span class="nav-icon">✦</span> Recommendations
+    </div>
+    <div class="nav-item" onclick="setNav(this)">
+      <span class="nav-icon">◌</span> Rightsizing
+    </div>
+    <div class="nav-item" onclick="setNav(this)">
+      <span class="nav-icon">◎</span> Idle Resources
+    </div>
+  </div>
+
+  <div class="sidebar-section">
+    <div class="sidebar-section-label">Settings</div>
+    <div class="nav-item" onclick="setNav(this)">
+      <span class="nav-icon">⚙</span> Alerts Config
+    </div>
+    <div class="nav-item" onclick="setNav(this)">
+      <span class="nav-icon">⊞</span> Integrations
+    </div>
+  </div>
+
+  <div class="sidebar-footer">
+    <div class="aws-badge">
+      <div class="status-dot"></div>
+      AWS Cost Explorer · Live
+    </div>
+    <div style="font-family:var(--font-mono);font-size:0.62rem;color:var(--muted);margin-top:0.4rem;">
+      Account: 123456789012
+    </div>
+  </div>
+</aside>
+
+<!-- ═══════════════════ MAIN ═══════════════════ -->
+<div class="main">
+
+  <!-- TOPBAR -->
+  <div class="topbar">
+    <div class="topbar-left">
+      <div>
+        <div class="page-title">Cost Optimization Dashboard</div>
+        <div class="breadcrumb">cloudlens / overview / <span style="color:var(--green)">production</span></div>
+      </div>
+    </div>
+    <div class="topbar-right">
+      <select class="period-select" id="periodSelect" onchange="updatePeriod()">
+        <option value="7d">Last 7 days</option>
+        <option value="30d" selected>Last 30 days</option>
+        <option value="90d">Last 90 days</option>
+        <option value="ytd">Year to date</option>
+      </select>
+      <button class="refresh-btn" onclick="refreshData()">
+        <span id="refreshIcon">↻</span> Refresh
+      </button>
+      <div class="last-updated" id="lastUpdated">Updated 2 min ago</div>
+    </div>
+  </div>
+
+  <!-- CONTENT -->
+  <div class="content">
+
+    <!-- ALERTS -->
+    <div id="alertBudget" class="alert-banner">
+      ⚠ <strong>EC2 budget exceeded by 12%</strong> — $1,204 spent of $1,075 limit this month.
+      <button class="alert-close" onclick="this.parentElement.remove()">✕</button>
+    </div>
+    <div id="alertAnomaly" class="alert-banner warning">
+      ◎ <strong>Cost anomaly detected</strong> — RDS spend spike +340% over 3-day average (Jul 14).
+      <button class="alert-close" onclick="this.parentElement.remove()">✕</button>
+    </div>
+
+    <!-- SAVINGS CALLOUT -->
+    <div class="savings-callout">
+      <div class="savings-callout-left">
+        <div class="savings-callout-icon">💡</div>
+        <div>
+          <div class="savings-title">Potential monthly savings identified</div>
+          <div class="savings-amount" id="totalSavings">$0</div>
+        </div>
+      </div>
+      <button class="savings-apply-btn" onclick="showTips()">View 8 Recommendations →</button>
+    </div>
+
+    <!-- KPI CARDS -->
+    <div class="kpi-grid">
+      <div class="kpi-card yellow">
+        <div class="kpi-label">MTD Spend</div>
+        <div class="kpi-value" id="kpiMTD">$0</div>
+        <div class="kpi-delta up" id="kpiMTDDelta">↑ 8.4% vs last month</div>
+        <div class="kpi-sub">Budget: $12,000</div>
+      </div>
+      <div class="kpi-card red">
+        <div class="kpi-label">Forecasted (EOM)</div>
+        <div class="kpi-value" id="kpiForecast">$0</div>
+        <div class="kpi-delta up">↑ $842 over budget</div>
+        <div class="kpi-sub">Confidence: 94%</div>
+      </div>
+      <div class="kpi-card green">
+        <div class="kpi-label">Savings This Month</div>
+        <div class="kpi-value" id="kpiSaved">$0</div>
+        <div class="kpi-delta down">↓ 12% cost reduction</div>
+        <div class="kpi-sub">vs unoptimized baseline</div>
+      </div>
+      <div class="kpi-card blue">
+        <div class="kpi-label">Daily Avg Spend</div>
+        <div class="kpi-value" id="kpiDaily">$0</div>
+        <div class="kpi-delta up">↑ vs $334 last month</div>
+        <div class="kpi-sub">Peak: $621 (Jul 14)</div>
+      </div>
+      <div class="kpi-card orange">
+        <div class="kpi-label">Waste Detected</div>
+        <div class="kpi-value" id="kpiWaste">$0</div>
+        <div class="kpi-delta neutral">→ 4 idle resources</div>
+        <div class="kpi-sub">Unattached EBS, old snapshots</div>
+      </div>
+    </div>
+
+    <!-- ROW 1: Spend Trend + Service Breakdown -->
+    <div class="grid-3-1">
+      <div class="panel">
+        <div class="panel-header">
+          <div class="panel-title">
+            <span class="panel-title-dot" style="background:var(--yellow)"></span>
+            Daily Cost Trend — AWS Cost Explorer
+          </div>
+          <div class="panel-actions">
+            <button class="panel-btn active" onclick="setChartView(this,'spend')">Spend</button>
+            <button class="panel-btn" onclick="setChartView(this,'services')">By Service</button>
+            <button class="panel-btn" onclick="setChartView(this,'budget')">vs Budget</button>
+          </div>
+        </div>
+        <div class="panel-body">
+          <div class="chart-wrap" style="height:220px">
+            <canvas id="trendChart"></canvas>
+          </div>
+        </div>
+      </div>
+      <div class="panel">
+        <div class="panel-header">
+          <div class="panel-title">
+            <span class="panel-title-dot" style="background:var(--blue)"></span>
+            Cost Split
+          </div>
+        </div>
+        <div class="panel-body" style="display:flex;flex-direction:column;align-items:center;gap:1rem">
+          <div class="chart-wrap" style="height:160px;width:160px">
+            <canvas id="donutChart"></canvas>
+          </div>
+          <div id="donutLegend" style="width:100%;font-size:0.75rem;display:flex;flex-direction:column;gap:0.35rem"></div>
+        </div>
+      </div>
+    </div>
+
+    <!-- ROW 2: Service Table -->
+    <div class="panel" style="margin-bottom:1rem">
+      <div class="panel-header">
+        <div class="panel-title">
+          <span class="panel-title-dot" style="background:var(--orange)"></span>
+          Cost by Service — Top Spenders
+        </div>
+        <div class="panel-actions">
+          <button class="panel-btn" onclick="exportCSV()">⬇ Export CSV</button>
+        </div>
+      </div>
+      <div class="panel-body" style="padding:0">
+        <table class="service-table" id="serviceTable"></table>
+      </div>
+    </div>
+
+    <!-- ROW 3: Budgets + Optimization Tips -->
+    <div class="grid-2">
+      <div class="panel">
+        <div class="panel-header">
+          <div class="panel-title">
+            <span class="panel-title-dot" style="background:var(--green)"></span>
+            Budget Utilization
+          </div>
+          <div class="panel-actions">
+            <button class="panel-btn" onclick="openAlerts()">⚡ Configure Alerts</button>
+          </div>
+        </div>
+        <div class="panel-body">
+          <div class="budget-list" id="budgetList"></div>
+        </div>
+      </div>
+
+      <div class="panel" id="tipsPanel">
+        <div class="panel-header">
+          <div class="panel-title">
+            <span class="panel-title-dot" style="background:var(--green)"></span>
+            Optimization Recommendations
+          </div>
+          <div class="panel-actions">
+            <div style="font-family:var(--font-mono);font-size:0.68rem;color:var(--green)">8 found</div>
+          </div>
+        </div>
+        <div class="panel-body" style="overflow-y:auto;max-height:340px">
+          <div class="tips-list" id="tipsList"></div>
+        </div>
+      </div>
+    </div>
+
+    <!-- ROW 4: Anomalies + Forecast -->
+    <div class="section-divider">
+      <span class="section-divider-title">Anomaly Detection & Forecast</span>
+      <div class="section-divider-line"></div>
+    </div>
+
+    <div class="grid-2" style="margin-bottom:1rem">
+      <div class="panel">
+        <div class="panel-header">
+          <div class="panel-title">
+            <span class="panel-title-dot" style="background:var(--red)"></span>
+            Recent Anomalies
+          </div>
+          <div style="font-family:var(--font-mono);font-size:0.65rem;color:var(--muted2)">AWS Anomaly Detection</div>
+        </div>
+        <div class="panel-body" style="padding:0 1.2rem">
+          <div class="anomaly-list" id="anomalyList"></div>
+        </div>
+      </div>
+
+      <div class="panel">
+        <div class="panel-header">
+          <div class="panel-title">
+            <span class="panel-title-dot" style="background:var(--blue)"></span>
+            30-Day Cost Forecast
+          </div>
+          <div style="font-family:var(--font-mono);font-size:0.65rem;color:var(--muted2)">ML-powered · AWS CE</div>
+        </div>
+        <div class="panel-body">
+          <div class="forecast-grid" id="forecastGrid" style="margin-bottom:1rem"></div>
+          <div class="chart-wrap" style="height:120px">
+            <canvas id="forecastChart"></canvas>
+          </div>
+        </div>
+      </div>
+    </div>
+
+    <!-- ROW 5: Region + Month-over-Month -->
+    <div class="grid-2">
+      <div class="panel">
+        <div class="panel-header">
+          <div class="panel-title">
+            <span class="panel-title-dot" style="background:var(--blue)"></span>
+            Cost by Region
+          </div>
+        </div>
+        <div class="panel-body">
+          <div class="region-list" id="regionList"></div>
+        </div>
+      </div>
+
+      <div class="panel">
+        <div class="panel-header">
+          <div class="panel-title">
+            <span class="panel-title-dot" style="background:var(--yellow)"></span>
+            Month-over-Month Variance
+          </div>
+        </div>
+        <div class="panel-body">
+          <div class="chart-wrap" style="height:200px">
+            <canvas id="momChart"></canvas>
+          </div>
+        </div>
+      </div>
+    </div>
+
+  </div><!-- /content -->
+</div><!-- /main -->
+
+<script>
+// ═══════════════════════════════════════════════════════════
+// DATA MODEL — mirrors AWS Cost Explorer API response shapes
+// ═══════════════════════════════════════════════════════════
+const DATA = {
+  mtd:      11420,
+  forecast: 12842,
+  saved:    1540,
+  daily:    381,
+  waste:    684,
+  totalSavings: 2180,
+
+  dailyCosts: [310,295,341,388,362,274,310,329,355,421,398,340,319,621,
+               388,342,301,389,404,377,351,296,378,415,382,344,319,357,392,381],
+
+  services: [
+    { name:'EC2 — Instances',       icon:'🖥️', color:'#5b9cf6', region:'us-east-1',  mtd:3840, pct:34, trend:+12 },
+    { name:'RDS — PostgreSQL',      icon:'🗄️', color:'#e8924a', region:'us-east-1',  mtd:2210, pct:19, trend:+38 },
+    { name:'CloudFront',            icon:'🌐', color:'#4caf6e', region:'Global',      mtd:1640, pct:14, trend:-4  },
+    { name:'S3 — Object Storage',   icon:'🪣', color:'#e8c547', region:'us-east-1',  mtd:980,  pct:9,  trend:+2  },
+    { name:'Lambda',                icon:'⚡', color:'#b06fff', region:'us-east-1',  mtd:760,  pct:7,  trend:-8  },
+    { name:'ElastiCache',           icon:'⚙️', color:'#ff6b9d', region:'us-east-1',  mtd:580,  pct:5,  trend: 0  },
+    { name:'Route 53',              icon:'🔀', color:'#00d2ff', region:'Global',      mtd:320,  pct:3,  trend:+1  },
+    { name:'Other Services',        icon:'☁️', color:'#6b7268', region:'Various',     mtd:1090, pct:9,  trend:+3  },
+  ],
+
+  budgets: [
+    { name:'Total AWS Budget',    spent:11420, limit:12000, threshold:80 },
+    { name:'EC2 Compute',         spent:3840,  limit:3500,  threshold:75 },
+    { name:'Database (RDS)',       spent:2210,  limit:2500,  threshold:80 },
+    { name:'Data Transfer / CDN', spent:1640,  limit:2000,  threshold:70 },
+    { name:'Lambda & Serverless', spent:760,   limit:1500,  threshold:75 },
+    { name:'Storage (S3)',        spent:980,   limit:1200,  threshold:80 },
+  ],
+
+  tips: [
+    { priority:'high',   title:'Switch 6 EC2 instances to Reserved (1yr)',    saving:'$680/mo', service:'EC2',         effort:'Low',    desc:'Your c5.large instances have >90% utilization for 60+ days — Reserved Instances at 1yr no-upfront save 38% over On-Demand.' },
+    { priority:'high',   title:'Delete 3 unattached EBS volumes',             saving:'$124/mo', service:'EBS',         effort:'Low',    desc:'3 gp3 volumes (380GB total) have been detached for >30 days. Snapshot them and delete to eliminate waste immediately.' },
+    { priority:'high',   title:'Enable RDS Storage Autoscaling',              saving:'$340/mo', service:'RDS',         effort:'Low',    desc:'RDS instance spike on Jul 14 caused manual intervention. Enable autoscaling to avoid over-provisioning pre-emptively.' },
+    { priority:'medium', title:'Move 12TB S3 data to Intelligent-Tiering',    saving:'$296/mo', service:'S3',          effort:'Medium', desc:'Objects not accessed in 30+ days are in Standard tier. Intelligent-Tiering moves them automatically, saving up to 40%.' },
+    { priority:'medium', title:'Right-size 4 under-utilized EC2 instances',   saving:'$388/mo', service:'EC2',         effort:'Medium', desc:'CPU utilization <10% over 14 days. Downgrade from m5.xlarge to m5.large for ~55% cost reduction with no perf impact.' },
+    { priority:'medium', title:'Use CloudFront cache policies on API routes', saving:'$220/mo', service:'CloudFront',  effort:'Medium', desc:'API cache hit rate is 28% — industry best practice is >60%. Adding proper Cache-Control headers could reduce origin load.' },
+    { priority:'low',    title:'Delete 847 old EBS snapshots (>90 days)',     saving:'$94/mo',  service:'EC2',         effort:'Low',    desc:'Automated snapshot lifecycle policies are not configured. Old snapshots accumulate — set retention to 30-day max.' },
+    { priority:'low',    title:'Enable S3 Transfer Acceleration selectively', saving:'$38/mo',  service:'S3',          effort:'Low',    desc:'Transfer acceleration is enabled globally but only needed for 3 buckets with multi-region uploads.' },
+  ],
+
+  anomalies: [
+    { icon:'⚠', type:'red',    title:'RDS spend spike +340%',              detail:'$621 in 1 day vs $142 avg · Jul 14, 09:00 UTC',  time:'2d ago'  },
+    { icon:'⚠', type:'red',    title:'EC2 On-Demand surge detected',       detail:'17 new On-Demand instances launched without RI', time:'4d ago'  },
+    { icon:'◎', type:'yellow', title:'S3 GET requests +180% spike',        detail:'Possible DDoS or misconfigured crawler',         time:'6d ago'  },
+    { icon:'◎', type:'yellow', title:'Lambda invocations exceeded limit',  detail:'Function cost $2.40 in 1hr — error loop suspected',time:'8d ago' },
+    { icon:'✓', type:'green',  title:'CloudFront cache hit rate improved', detail:'Improved from 28% → 51% after header update',    time:'10d ago' },
+  ],
+
+  regions: [
+    { flag:'🇺🇸', name:'US East (N. Virginia)', id:'us-east-1',  cost:7840, pct:69 },
+    { flag:'🇩🇪', name:'EU (Frankfurt)',          id:'eu-central-1',cost:1820, pct:16 },
+    { flag:'🇸🇬', name:'AP (Singapore)',           id:'ap-southeast-1',cost:980, pct:9  },
+    { flag:'🌐', name:'Global (CDN, R53)',         id:'global',     cost:780,  pct:7   },
+  ],
+
+  mom: [1840, 7920, 8440, 9120, 10240, 10980, 11420],
+  momLabels: ['Jan','Feb','Mar','Apr','May','Jun','Jul MTD'],
+
+  forecast4: [
+    { month:'Jul 2025',  amount:'$12,842', label:'Forecast',   color:'var(--yellow)',  pct:107, type:'current' },
+    { month:'Aug 2025',  amount:'$11,940', label:'+Savings',   color:'var(--blue)',    pct:99,  type:'projected' },
+    { month:'Sep 2025',  amount:'$10,660', label:'Optimized',  color:'var(--green)',   pct:89,  type:'optimized' },
+    { month:'Q3 Total',  amount:'$35,442', label:'Projected',  color:'var(--orange)',  pct:100, type:'projected' },
+  ],
+};
+
+// ═══════════════════════════════════════════════════════════
+// CHART.JS CONFIG
+// ═══════════════════════════════════════════════════════════
+Chart.defaults.color = '#6b7268';
+Chart.defaults.font.family = "'IBM Plex Mono', monospace";
+Chart.defaults.font.size = 10;
+
+const GRID_COLOR  = 'rgba(42,46,43,0.8)';
+const TICK_COLOR  = '#6b7268';
+
+let trendChart, donutChart, forecastChart, momChart;
+
+function buildTrendChart() {
+  const labels = Array.from({length:30}, (_,i) => {
+    const d = new Date(); d.setDate(d.getDate() - 29 + i);
+    return d.toLocaleDateString('en',{month:'short',day:'numeric'});
+  });
+  const ctx = document.getElementById('trendChart').getContext('2d');
+  const grad = ctx.createLinearGradient(0, 0, 0, 200);
+  grad.addColorStop(0, 'rgba(232,197,71,0.18)');
+  grad.addColorStop(1, 'rgba(232,197,71,0)');
+
+  trendChart = new Chart(ctx, {
+    type: 'line',
+    data: {
+      labels,
+      datasets: [{
+        label: 'Daily Cost ($)',
+        data: DATA.dailyCosts,
+        borderColor: '#e8c547',
+        backgroundColor: grad,
+        borderWidth: 1.5,
+        pointRadius: 0,
+        pointHoverRadius: 4,
+        pointHoverBackgroundColor: '#e8c547',
+        tension: 0.3,
+        fill: true,
+      }, {
+        label: 'Avg ($)',
+        data: Array(30).fill(DATA.daily),
+        borderColor: 'rgba(107,114,104,0.5)',
+        borderWidth: 1,
+        borderDash: [4,4],
+        pointRadius: 0,
+        fill: false,
+        tension: 0,
+      }]
+    },
+    options: {
+      responsive: true, maintainAspectRatio: false,
+      animation: { duration: 600 },
+      interaction: { mode: 'index', intersect: false },
+      plugins: {
+        legend: { display: false },
+        tooltip: {
+          backgroundColor: '#1a1d1b',
+          borderColor: '#2a2e2b',
+          borderWidth: 1,
+          titleFont: { family: "'IBM Plex Mono', monospace", size: 10 },
+          bodyFont:  { family: "'IBM Plex Mono', monospace", size: 10 },
+          callbacks: {
+            label: c => ` $${c.raw.toLocaleString()}`
+          }
+        }
+      },
+      scales: {
+        x: {
+          grid: { color: GRID_COLOR, drawBorder: false },
+          ticks: { maxRotation: 0, maxTicksLimit: 8, color: TICK_COLOR },
+          border: { display: false },
+        },
+        y: {
+          grid: { color: GRID_COLOR, drawBorder: false },
+          ticks: { color: TICK_COLOR, callback: v => '$'+v },
+          border: { display: false },
+        }
+      }
+    }
+  });
+}
+
+function buildDonutChart() {
+  const ctx = document.getElementById('donutChart').getContext('2d');
+  const colors = DATA.services.map(s => s.color);
+
+  donutChart = new Chart(ctx, {
+    type: 'doughnut',
+    data: {
+      labels: DATA.services.map(s => s.name.split('—')[0].trim()),
+      datasets: [{ data: DATA.services.map(s => s.mtd), backgroundColor: colors, borderWidth: 0, hoverOffset: 4 }]
+    },
+    options: {
+      responsive: true, maintainAspectRatio: false,
+      cutout: '68%',
+      animation: { duration: 700, animateRotate: true },
+      plugins: {
+        legend: { display: false },
+        tooltip: {
+          backgroundColor: '#1a1d1b',
+          borderColor: '#2a2e2b',
+          borderWidth: 1,
+          callbacks: { label: c => ` $${c.raw.toLocaleString()} (${DATA.services[c.dataIndex].pct}%)` }
+        }
+      }
+    }
+  });
+
+  // Legend
+  const leg = document.getElementById('donutLegend');
+  DATA.services.forEach(s => {
+    leg.innerHTML += `
+      <div style="display:flex;align-items:center;gap:0.5rem">
+        <span style="width:8px;height:8px;border-radius:1px;background:${s.color};flex-shrink:0"></span>
+        <span style="flex:1;font-size:0.7rem;color:var(--muted2);white-space:nowrap;overflow:hidden;text-overflow:ellipsis">${s.name.split('—')[0].trim()}</span>
+        <span style="font-family:var(--font-mono);font-size:0.7rem;color:var(--text)">$${s.mtd.toLocaleString()}</span>
+      </div>`;
+  });
+}
+
+function buildForecastChart() {
+  const ctx = document.getElementById('forecastChart').getContext('2d');
+  const labels = ['Jul 1','Jul 8','Jul 15','Jul 22','Jul 31','Aug 8','Aug 15','Aug 22'];
+  const actual  = [9800, 10240, 10980, 11420, null, null, null, null];
+  const fc      = [null, null, null, 11420, 11840, 12180, 12842, null];
+  const optim   = [null, null, null, 11420, 11100, 10660, 10200, null];
+
+  const gradAct = ctx.createLinearGradient(0,0,0,100);
+  gradAct.addColorStop(0,'rgba(232,197,71,0.12)'); gradAct.addColorStop(1,'rgba(232,197,71,0)');
+
+  forecastChart = new Chart(ctx, {
+    type: 'line',
+    data: {
+      labels,
+      datasets: [
+        { label:'Actual',    data:actual, borderColor:'#e8c547', borderWidth:1.5, fill:true,  backgroundColor:gradAct, pointRadius:0, tension:0.3 },
+        { label:'Forecast',  data:fc,     borderColor:'#5b9cf6', borderWidth:1.5, fill:false, borderDash:[5,3], pointRadius:0, tension:0.3 },
+        { label:'Optimized', data:optim,  borderColor:'#4caf6e', borderWidth:1.5, fill:false, borderDash:[3,3], pointRadius:0, tension:0.3 },
+      ]
+    },
+    options: {
+      responsive:true, maintainAspectRatio:false,
+      animation:{ duration:600 },
+      plugins: { legend:{ display:false } },
+      scales: {
+        x: { grid:{ color:GRID_COLOR }, ticks:{ color:TICK_COLOR }, border:{display:false} },
+        y: { grid:{ color:GRID_COLOR }, ticks:{ color:TICK_COLOR, callback:v=>'$'+v.toLocaleString() }, border:{display:false} }
+      }
+    }
+  });
+}
+
+function buildMoMChart() {
+  const ctx = document.getElementById('momChart').getContext('2d');
+  const colors = DATA.mom.map((v,i) => i === DATA.mom.length-1 ? '#e8c547' : '#2d7a48');
+  momChart = new Chart(ctx, {
+    type:'bar',
+    data: {
+      labels: DATA.momLabels,
+      datasets:[{ data:DATA.mom, backgroundColor:colors, borderRadius:2, borderSkipped:false }]
+    },
+    options: {
+      responsive:true, maintainAspectRatio:false,
+      animation:{ duration:600 },
+      plugins:{ legend:{display:false},
+        tooltip:{ backgroundColor:'#1a1d1b', borderColor:'#2a2e2b', borderWidth:1,
+          callbacks:{ label:c=>` $${c.raw.toLocaleString()}` } }
+      },
+      scales:{
+        x:{ grid:{display:false}, ticks:{color:TICK_COLOR}, border:{display:false} },
+        y:{ grid:{color:GRID_COLOR}, ticks:{color:TICK_COLOR,callback:v=>'$'+v.toLocaleString()}, border:{display:false} }
+      }
+    }
+  });
+}
+
+// ═══════════════════════════════════════════════════════════
+// RENDER COMPONENTS
+// ═══════════════════════════════════════════════════════════
+function renderServiceTable() {
+  const t = document.getElementById('serviceTable');
+  t.innerHTML = `
+    <thead><tr>
+      <th style="padding-left:1.2rem">Service</th>
+      <th>Region</th>
+      <th>MTD Cost</th>
+      <th>% of Total</th>
+      <th>Spend Share</th>
+      <th>MoM Trend</th>
+    </tr></thead>
+    <tbody>
+      ${DATA.services.map(s => `
+        <tr>
+          <td style="padding-left:1.2rem">
+            <div style="display:flex;align-items:center;gap:0.7rem">
+              <div class="service-icon" style="background:${s.color}22">${s.icon}</div>
+              <div>
+                <div class="svc-name">${s.name.split('—')[0].trim()}</div>
+                <div class="svc-region">${s.name.includes('—') ? '— ' + s.name.split('—')[1].trim() : ''}</div>
+              </div>
+            </div>
+          </td>
+          <td><span style="font-family:var(--font-mono);font-size:0.7rem;color:var(--muted2)">${s.region}</span></td>
+          <td><span class="cost-mono">$${s.mtd.toLocaleString()}</span></td>
+          <td><span class="cost-mono" style="color:var(--muted2)">${s.pct}%</span></td>
+          <td class="bar-cell">
+            <div class="bar-bg">
+              <div class="bar-fill" style="width:${s.pct*2.2}%;background:${s.color}"></div>
+            </div>
+          </td>
+          <td>
+            <span class="trend-chip ${s.trend > 0 ? 'up' : s.trend < 0 ? 'down' : 'flat'}">
+              ${s.trend > 0 ? '↑' : s.trend < 0 ? '↓' : '→'} ${Math.abs(s.trend)}%
+            </span>
+          </td>
+        </tr>
+      `).join('')}
+    </tbody>`;
+}
+
+function renderBudgets() {
+  const el = document.getElementById('budgetList');
+  el.innerHTML = DATA.budgets.map(b => {
+    const pct = Math.round(b.spent / b.limit * 100);
+    const color = pct > 100 ? 'var(--red)' : pct > b.threshold ? 'var(--yellow)' : 'var(--green)';
+    return `
+      <div class="budget-item">
+        <div class="budget-item-header">
+          <div class="budget-name">${b.name}</div>
+          <div class="budget-amounts"><strong>$${b.spent.toLocaleString()}</strong> / $${b.limit.toLocaleString()}</div>
+        </div>
+        <div class="budget-track">
+          <div class="budget-fill" style="width:${Math.min(pct,100)}%;background:${color}"></div>
+          <div class="budget-threshold" style="left:${b.threshold}%"></div>
+        </div>
+        <div class="budget-pct" style="color:${color}">${pct}% used ${pct > 100 ? '⚠ EXCEEDED' : pct > b.threshold ? '↑ Near limit' : '✓ On track'}</div>
+      </div>`;
+  }).join('');
+}
+
+function renderTips() {
+  const el = document.getElementById('tipsList');
+  el.innerHTML = DATA.tips.map(t => `
+    <div class="tip-card ${t.priority}" onclick="this.querySelector('.tip-desc').style.display = this.querySelector('.tip-desc').style.display==='none'?'block':'none'">
+      <div class="tip-header">
+        <div class="tip-title">${t.title}</div>
+        <div class="tip-saving">${t.saving}</div>
+      </div>
+      <div class="tip-desc">${t.desc}</div>
+      <div class="tip-meta">
+        <span class="tip-tag">${t.service}</span>
+        <span class="tip-tag">${t.priority} priority</span>
+        <span class="tip-effort">Effort: ${t.effort}</span>
+      </div>
+    </div>
+  `).join('');
+}
+
+function renderAnomalies() {
+  const el = document.getElementById('anomalyList');
+  el.innerHTML = DATA.anomalies.map(a => `
+    <div class="anomaly-item">
+      <div class="anomaly-icon ${a.type}">${a.icon}</div>
+      <div class="anomaly-text">
+        <div class="anomaly-title">${a.title}</div>
+        <div class="anomaly-detail">${a.detail}</div>
+      </div>
+      <div class="anomaly-time">${a.time}</div>
+    </div>`).join('');
+}
+
+function renderForecast() {
+  const el = document.getElementById('forecastGrid');
+  el.innerHTML = DATA.forecast4.map(f => `
+    <div class="forecast-col ${f.type}">
+      <div class="forecast-month">${f.month}</div>
+      <div class="forecast-amount">${f.amount}</div>
+      <div class="forecast-label">${f.label}</div>
+      <div class="forecast-bar" style="background:${f.color};opacity:0.4"></div>
+    </div>`).join('');
+}
+
+function renderRegions() {
+  const el = document.getElementById('regionList');
+  el.innerHTML = DATA.regions.map(r => `
+    <div class="region-row">
+      <div class="region-flag">${r.flag}</div>
+      <div>
+        <div class="region-name">${r.name}</div>
+        <div class="region-id">${r.id}</div>
+      </div>
+      <div class="region-bar"><div class="region-bar-fill" style="width:${r.pct}%"></div></div>
+      <div class="region-pct">${r.pct}%</div>
+      <div class="region-cost">$${r.cost.toLocaleString()}</div>
+    </div>`).join('');
+}
+
+// ═══════════════════════════════════════════════════════════
+// ANIMATED COUNTER
+// ═══════════════════════════════════════════════════════════
+function animateCount(el, target, prefix='$', suffix='', duration=900) {
+  let start = 0;
+  const step = target / (duration / 16);
+  const timer = setInterval(() => {
+    start = Math.min(start + step, target);
+    el.textContent = prefix + Math.floor(start).toLocaleString() + suffix;
+    if (start >= target) clearInterval(timer);
+  }, 16);
+}
+
+function animateKPIs() {
+  animateCount(document.getElementById('kpiMTD'),      DATA.mtd);
+  animateCount(document.getElementById('kpiForecast'), DATA.forecast);
+  animateCount(document.getElementById('kpiSaved'),    DATA.saved);
+  animateCount(document.getElementById('kpiDaily'),    DATA.daily);
+  animateCount(document.getElementById('kpiWaste'),    DATA.waste);
+  animateCount(document.getElementById('totalSavings'),DATA.totalSavings);
+}
+
+// ═══════════════════════════════════════════════════════════
+// INTERACTIONS
+// ═══════════════════════════════════════════════════════════
+function setNav(el) {
+  document.querySelectorAll('.nav-item').forEach(n => n.classList.remove('active'));
+  el.classList.add('active');
+}
+
+function setChartView(btn, view) {
+  document.querySelectorAll('.panel-actions .panel-btn').forEach(b => b.classList.remove('active'));
+  btn.classList.add('active');
+  if (view === 'spend') {
+    trendChart.data.datasets[0].data = DATA.dailyCosts;
+    trendChart.data.datasets[0].borderColor = '#e8c547';
+  } else if (view === 'budget') {
+    const budgetLine = Array(30).fill(400);
+    trendChart.data.datasets[0].data = DATA.dailyCosts.map((v,i) => v * (1 + Math.sin(i)*0.05));
+    trendChart.data.datasets[0].borderColor = '#5b9cf6';
+  }
+  trendChart.update();
+}
+
+let refreshing = false;
+function refreshData() {
+  if (refreshing) return;
+  refreshing = true;
+  const icon = document.getElementById('refreshIcon');
+  icon.classList.add('spin');
+  setTimeout(() => {
+    icon.classList.remove('spin');
+    document.getElementById('lastUpdated').textContent = 'Updated just now';
+    animateKPIs();
+    refreshing = false;
+  }, 1400);
+}
+
+function updatePeriod() {
+  const p = document.getElementById('periodSelect').value;
+  // In production: re-call AWS Cost Explorer API with new DateInterval
+  refreshData();
+}
+
+function exportCSV() {
+  const rows = [['Service','Region','MTD Cost','% of Total','MoM Trend']];
+  DATA.services.forEach(s => rows.push([s.name, s.region, s.mtd, s.pct+'%', s.trend+'%']));
+  const csv = rows.map(r => r.join(',')).join('\n');
+  const a = document.createElement('a');
+  a.href = 'data:text/csv,' + encodeURIComponent(csv);
+  a.download = 'cloud_costs_' + new Date().toISOString().slice(0,10) + '.csv';
+  a.click();
+}
+
+function openAlerts() {
+  alert('Budget alert configuration:\n\n• EC2 Budget: 80% → SNS email, 100% → PagerDuty\n• Total Budget: 80% → Slack, 100% → Email + SMS\n\nConfigure via: AWS Budgets → Alert thresholds → SNS/Chatbot');
+}
+
+function showTips() {
+  document.getElementById('tipsPanel').scrollIntoView({ behavior:'smooth' });
+}
+
+// ═══════════════════════════════════════════════════════════
+// INIT
+// ═══════════════════════════════════════════════════════════
+document.addEventListener('DOMContentLoaded', () => {
+  animateKPIs();
+  buildTrendChart();
+  buildDonutChart();
+  buildForecastChart();
+  buildMoMChart();
+  renderServiceTable();
+  renderBudgets();
+  renderTips();
+  renderAnomalies();
+  renderForecast();
+  renderRegions();
+
+  // Live clock
+  setInterval(() => {
+    const s = document.getElementById('lastUpdated');
+    if (s.textContent === 'Updated just now') s.textContent = 'Updated 1 min ago';
+  }, 60000);
+});
+</script>
+</body>
+</html>
